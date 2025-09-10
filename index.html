@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VideOS</title>
+<style>
+body { margin:0; font-family: Arial, sans-serif; background: #f9f9f9; }
+header { display:flex; align-items:center; background:#e62117; color:white; padding:10px 20px; }
+header .logo { font-size:24px; font-weight:bold; cursor:pointer; }
+header button { margin-left:10px; padding:5px 10px; cursor:pointer; }
+#tabs button { margin:5px; }
+section { display:none; padding:20px; }
+section.active { display:block; }
+.videoCard { display:inline-block; width:200px; margin:10px; vertical-align:top; cursor:pointer; }
+.videoThumb { width:100%; }
+.auth-container, .upload-container { max-width:400px; background:#fff; padding:20px; box-shadow:0 0 10px rgba(0,0,0,0.1); margin:20px auto; }
+.auth-container input, .upload-container input { width:100%; margin:5px 0; padding:10px; }
+.auth-container button, .upload-container button { width:100%; padding:10px; margin-top:10px; background:#e62117; color:white; border:none; cursor:pointer; }
+#videoPlayerContainer { max-width:700px; margin:20px auto; display:none; }
+#videoPlayerContainer h3, #videoPlayerContainer p { margin:5px 0; }
+#videoPlayer { width:100%; height:400px; background:black; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">VideOS</div>
+  <div id="tabs">
+    <button onclick="showTab('loginTab')">Login/Register</button>
+    <button onclick="showTab('videosTab')">Videos</button>
+    <button onclick="showTab('profileTab')">Profile</button>
+    <button onclick="showTab('uploadTab')">Upload</button>
+  </div>
+</header>
+
+<!-- Login/Register -->
+<section id="loginTab" class="active">
+  <div class="auth-container">
+    <h2>Login</h2>
+    <input type="email" id="loginEmail" placeholder="Email">
+    <input type="password" id="loginPassword" placeholder="Password">
+    <button id="loginBtn">Login</button>
+    <hr>
+    <h2>Register</h2>
+    <input type="text" id="registerUsername" placeholder="Username">
+    <input type="email" id="registerEmail" placeholder="Email">
+    <input type="password" id="registerPassword" placeholder="Password">
+    <button id="registerBtn">Register</button>
+  </div>
+</section>
+
+<!-- Videos -->
+<section id="videosTab">
+  <input type="text" id="searchBar" placeholder="Search videos...">
+  <button id="searchBtn">Search</button>
+  <div id="videosContainer"></div>
+  <div id="videoPlayerContainer">
+    <h3 id="playerTitle"></h3>
+    <video id="videoPlayer" controls></video>
+    <p id="playerDescription"></p>
+  </div>
+</section>
+
+<!-- Profile -->
+<section id="profileTab">
+  <h2 id="username">Username</h2>
+  <p id="email">Email</p>
+  <h3>My Videos</h3>
+  <div id="myVideos"></div>
+</section>
+
+<!-- Upload -->
+<section id="uploadTab">
+  <div class="upload-container">
+    <h2>Upload Video</h2>
+    <input type="text" id="videoTitle" placeholder="Video Title">
+    <input type="text" id="videoDescription" placeholder="Description">
+    <input type="text" id="videoURL" placeholder="Video URL (MP4)">
+    <input type="text" id="videoThumbnail" placeholder="Thumbnail URL">
+    <button id="uploadBtn">Upload</button>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+<script>
+// ---------------- Supabase ----------------
+const supabaseUrl = 'https://qwdyfqahcqncseznxzgz.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3ZHlmcWFoY3FuY3Nlem54emd6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTc0OTM2NzMsImV4cCI6MjA3MzA2OTY3M30.0-jdmjcWXa5huqv-Wl0oTSCAtX-q0ZWIMJhOL9OX-bk';
+const supabase = Supabase.createClient(supabaseUrl, supabaseKey);
+
+let currentUser = null;
+
+// ---------------- Tabs ----------------
+function showTab(id){
+  document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ---------------- Registration ----------------
+document.getElementById('registerBtn').addEventListener('click', async ()=>{
+  const username = document.getElementById('registerUsername').value;
+  const email = document.getElementById('registerEmail').value;
+  const password = document.getElementById('registerPassword').value;
+  if(!username||!email||!password){ alert('Fill all fields'); return; }
+
+  const { data, error } = await supabase.auth.signUp({ email, password, options:{data:{username}} });
+  if(error){ alert(error.message); return; }
+
+  alert('Registered! Check your email for confirmation.');
+});
+
+// ---------------- Login ----------------
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const email=document.getElementById('loginEmail').value;
+  const password=document.getElementById('loginPassword').value;
+  if(!email||!password){ alert('Fill all fields'); return; }
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if(error){ alert(error.message); return; }
+
+  currentUser=data.user;
+  alert('Logged in!');
+  showTab('profileTab');
+  loadProfile();
+});
+
+// ---------------- Load Profile ----------------
+async function loadProfile(){
+  if(!currentUser){ alert('Not logged in'); return; }
+  document.getElementById('username').innerText=currentUser.user_metadata?.username||'Username';
+  document.getElementById('email').innerText=currentUser.email;
+
+  const { data: videos } = await supabase.from('videos').select('*').eq('user_id', currentUser.id);
+  const container=document.getElementById('myVideos');
+  container.innerHTML='';
+  if(videos){
+    videos.forEach(v=>{
+      const div=document.createElement('div');
+      div.className='videoCard';
+      div.innerHTML=`<img src="${v.thumbnail}" class="videoThumb"><h3>${v.title}</h3>`;
+      div.addEventListener('click', ()=>playVideo(v));
+      container.appendChild(div);
+    });
+  }
+}
+
+// ---------------- Load Videos ----------------
+async function loadVideos(searchTerm=''){
+  const container=document.getElementById('videosContainer');
+  if(!container) return;
+
+  const { data: videos } = await supabase.from('videos').select('*').ilike('title', `%${searchTerm}%`);
+  container.innerHTML='';
+  if(!videos) return;
+
+  videos.forEach(v=>{
+    const div=document.createElement('div');
+    div.className='videoCard';
+    div.innerHTML=`<img src="${v.thumbnail}" class="videoThumb"><h3>${v.title}</h3><p>${v.description||''}</p>`;
+    div.addEventListener('click', ()=>playVideo(v));
+    container.appendChild(div);
+  });
+}
+
+document.getElementById('searchBtn').addEventListener('click', ()=>{
+  const term=document.getElementById('searchBar').value;
+  loadVideos(term);
+});
+
+window.addEventListener('load', ()=>loadVideos());
+
+// ---------------- Upload Video ----------------
+document.getElementById('uploadBtn').addEventListener('click', async ()=>{
+  if(!currentUser){ alert('Login first'); return; }
+
+  const title=document.getElementById('videoTitle').value;
+  const description=document.getElementById('videoDescription').value;
+  const url=document.getElementById('videoURL').value;
+  const thumbnail=document.getElementById('videoThumbnail').value;
+  if(!title||!url){ alert('Fill title and URL'); return; }
+
+  const { error } = await supabase.from('videos').insert([{ title, description, url, thumbnail, user_id: currentUser.id }]);
+  if(error){ alert(error.message); return; }
+
+  alert('Video uploaded!');
+  loadVideos();
+  showTab('videosTab');
+});
+
+// ---------------- Play Video ----------------
+function playVideo(video){
+  const container=document.getElementById('videoPlayerContainer');
+  const player=document.getElementById('videoPlayer');
+  document.getElementById('playerTitle').innerText=video.title;
+  document.getElementById('playerDescription').innerText=video.description||'';
+  player.src=video.url;
+  container.style.display='block';
+  showTab('videosTab');
+}
+</script>
+
+</body>
+</html>
